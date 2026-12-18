@@ -1,0 +1,52 @@
+{
+  "name": "krita-atelier-mcp",
+  "version": "2.1.0",
+  "description": "A local MCP server and a Krita plugin for native brushwork, visual feedback and editable paintings.",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "krita",
+    "mcp",
+    "painting",
+    "illustration",
+    "model-context-protocol"
+  ],
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "files": [
+    "src",
+    "plugin",
+    "examples",
+    "docs",
+    "skills",
+    "LICENSE",
+    "NOTICE.md"
+  ],
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test tests/*.test.ts tests/*.test.mjs",
+    "check": "tsc --noEmit",
+    "smoke": "node tests/live.ts",
+    "studio": "node tests/studio.ts",
+    "figures": "node tests/figures.ts",
+    "study": "node examples/beacon.ts",
+    "replay": "node src/replay.ts",
+    "verify:study": "node tests/replay-check.ts",
+    "setup": "node src/install.ts install",
+    "remove:plugin": "node src/install.ts uninstall",
+    "doctor": "node src/doctor.ts",
+    "config": "node src/config.ts",
+    "check:release": "node scripts/check-release.ts",
+    "bundle": "npm run check:release && node scripts/bundle.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3"
+  }
+}

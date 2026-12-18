@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Krita Atelier</title>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:auto; padding:clamp(12px,3vw,36px); max-width:1600px; background:#10191f; color:#f4f0de; font:15px/1.4 system-ui,sans-serif; color-scheme:dark; }
+    main { height:calc(100dvh - clamp(24px,6vw,72px)); min-height:420px; display:grid; grid-template-rows:auto 1fr auto; gap:16px; }
+    header,footer,nav { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+    h1 { font:normal clamp(24px,4vw,38px)/1.2 Georgia,serif; margin:0; overflow-wrap:anywhere }
+    small { color:#83d6c9; letter-spacing:.15em; font-weight:bold; font-size:11px }
+    section { display:flex; gap:10px; min-height:0 }
+    figure { background:#0b1216; margin:0; flex:1; min-width:0; position:relative }
+    img { width:100%; height:100%; object-fit:contain; position:absolute }
+    figcaption { position:absolute; top:12px; left:12px; background:#10191fdd; padding:4px 8px; border-radius:4px }
+    button,select { font:inherit; border:1px solid #38505a; background:#1e313b; color:inherit; padding:8px 14px; border-radius:6px; cursor:pointer }
+    button:hover, select:hover { border-color:#83d6c9 }
+    #play { background:#83d6c9; color:#0b191c; font-weight:bold; min-width:82px }
+    #step { width:100%; accent-color:#f5ad83; margin:0; cursor:ew-resize }
+    #label { overflow-wrap:anywhere; flex:1 1 155px; font-weight:600 }
+    #counts { color:#acd0d0; font-variant-numeric:tabular-nums; }
+    #compare,nav { margin-left:auto }
+    @media(max-width:650px) { section {flex-direction:column} nav {margin:auto} button,select {padding:6px 10px} }
+  </style>
+</head>
+<body>
+<main>
+  <header><div><small>KRITA ATELIER &nbsp; / &nbsp; PROCESS</small><h1></h1></div>
+    <button id="compare" type="button" hidden aria-pressed="false">Compare</button>
+  </header>
+  <section>
+    <figure id="source" hidden><img alt="Reference"><figcaption>Reference</figcaption></figure>
+    <figure><img id="art" alt="Painting in progress"></figure>
+  </section>
+  <footer>
+    <input type="range" id="step" min="0" step="1" aria-label="Painting stage">
+    <span id="label" aria-live="polite"></span>
+    <span id="counts"></span>
+    <nav aria-label="Playback">
+      <button type="button" id="prev" aria-label="Previous stage">&#8592;</button>
+      <button type="button" id="play">Play</button>
+      <button type="button" id="next" aria-label="Next stage">&#8594;</button>
+      <select id="speed" aria-label="Playback speed">
+        <option value="2400">0.5x</option><option value="1200" selected>1x</option>
+        <option value="600">2x</option><option value="300">4x</option>
+      </select>
+    </nav>
+  </footer>
+</main>
+<script>
+"use strict";
+/*ATELIER_PLAYER*/
+const {title,frames,reference}=/*ATELIER_DATA*/;
+const el=id=>document.getElementById(id);
+document.title=title+" | Krita Atelier";
+document.querySelector("h1").textContent=title;
+if(reference){
+  el("compare").hidden=false;
+  el("source").querySelector("img").src="data:image/png;base64,"+reference;
+  el("compare").onclick=()=>{
+    el("source").hidden=!el("source").hidden;
+    el("compare").setAttribute("aria-pressed",String(!el("source").hidden));
+    el("compare").textContent=el("source").hidden?"Compare":"Painting only";
+  };
+}
+el("step").max=frames.length-1;
+const player=makePlayer(frames.length-1,i=>{
+  el("art").src="data:image/png;base64,"+frames[i].data;
+  el("step").value=i;
+  el("label").textContent=frames[i].label;
+  el("counts").textContent=(i+1)+" / "+frames.length+"   ·   "+frames[i].strokes+" strokes";
+},on=>el("play").textContent=on?"Pause":"Play",()=>Number(el("speed").value));
+el("play").onclick=player.toggle;
+el("next").onclick=()=>player.shift(1);
+el("prev").onclick=()=>player.shift(-1);
+el("step").oninput=e=>player.step(Number(e.target.value));
+el("speed").onchange=player.changeSpeed;
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches("select,input,button"))return;
+  const action={Space:player.toggle,ArrowLeft:()=>player.shift(-1),ArrowRight:()=>player.shift(1)}[e.code];
+  if(action){e.preventDefault();action()}
+});
+</script>
+</body>
+</html>

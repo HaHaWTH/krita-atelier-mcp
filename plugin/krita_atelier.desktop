@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=krita_atelier
+X-Python-2-Compatible=false
+Name=Krita Atelier MCP
+Comment=Use native brushes, editable layers and canvas previews through a local MCP server.

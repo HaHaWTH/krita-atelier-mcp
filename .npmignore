@@ -1,0 +1,15 @@
+.local/
+node_modules/
+artwork/
+**/__pycache__/
+**/*.pyc
+**/installation.json
+*.kra
+*.kra~
+*.jsonl
+.env*
+*.log
+*.tmp
+*.bak
+*.zip
+*.tgz
