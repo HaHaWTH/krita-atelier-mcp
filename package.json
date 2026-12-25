@@ -1,6 +1,6 @@
 {
   "name": "krita-atelier-mcp",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "A local MCP server and a Krita plugin for native brushwork, visual feedback and editable paintings.",
   "license": "GPL-3.0-only",
   "keywords": [
@@ -30,6 +30,7 @@
     "check": "tsc --noEmit",
     "smoke": "node tests/live.ts",
     "studio": "node tests/studio.ts",
+    "performance": "node tests/performance.ts",
     "figures": "node tests/figures.ts",
     "study": "node examples/beacon.ts",
     "replay": "node src/replay.ts",

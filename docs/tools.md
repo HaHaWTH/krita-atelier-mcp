@@ -66,6 +66,22 @@ Paths accept absolute `M`, `L`, `Q`, `C` and `Z`. Repeated coordinate pairs afte
 
 Each batch contains 1 to 512 entries, with up to 6,144 segments after pressure sampling. `fast: true` groups work and temporarily suspends eligible filter masks. A positive `delay_ms` spaces out strokes. By default a completely off-canvas mark rejects the batch before painting. `off_canvas: "skip"` returns zero-based skipped indices and preserves partially visible marks.
 
+## Gaussian masks on large paintings
+
+For a new Gaussian filter, Atelier defaults to `mask_scope: "auto"`. On a static paint layer with no children, it covers the painted bounds with space for the blur kernel and a spare 64-pixel tile. The result includes `mask_region` in document pixels as `[x, y, width, height]`. A blank layer starts with an empty region. Groups, animated nodes and layers with existing child nodes fall back to canvas coverage.
+
+```json
+{"doc":"0123456789abcdef","action":"filter","layer":"Shadows","filter":"gaussian","radius":8,"mask_scope":"auto"}
+```
+
+Atelier expands the region as you paint, restore a batch or increase the radius. It keeps the larger region on undo. Copies and trials track their regions independently. The tracking data is saved in a KRA annotation. Unmarked masks stay under manual control. On detecting manual changes in the original white region or a band about to be added, Atelier stops growing that mask and keeps the edits.
+
+Use `mask_scope: "canvas"` for immediate coverage of manual brushwork throughout the canvas. With an automatic mask, native edits outside its bounds are reconciled on the next Atelier batch on that layer, native history request, checkpoint or export. Use `selection: true` alone for an explicit selection. When changing an existing filter, supply its `mask` ID and omit `mask_scope`.
+
+Paint and fill replies report `expanded_masks` and `projection_update`. Normal strokes use Krita's incremental updates. Raw mask writes, resumed filters and interrupted batches trigger a full refresh. Saving and exporting also synchronize the full composite. PNG previews clear hidden RGB at zero alpha for stable comparisons while preserving the original layer data.
+
+Run `npm run performance` with the plugin installed to exercise incremental previews, empty layers, growth, history, copies, explicit selections and KRA round trips on fresh test canvases.
+
 ## Corrections and history
 
 Use layer UUIDs or unique paths. `layers` with `action: "trial"` duplicates the original and hides it. Use the trial's ID for `history` with `keep` or `revert`. Both versions remain in the document.

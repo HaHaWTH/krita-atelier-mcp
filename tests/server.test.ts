@@ -4,6 +4,15 @@ import { Client } from "../examples/client.ts";
 import { version } from "../src/version.ts";
 import { schemas } from "../src/schema.ts";
 
+test("Gaussian mask scope stays typed and compatible with previous calls", () => {
+  const args = { doc: "0000000000000000", action: "filter", filter: "gaussian", layer: "Ink" };
+  assert.ok(schemas.effects.safeParse(args).success);
+  for (const mask_scope of ["auto", "canvas"])
+    assert.ok(schemas.effects.safeParse({ ...args, mask_scope }).success);
+  for (const mask_scope of [true, "force", 2, { rect: [] }])
+    assert.ok(!schemas.effects.safeParse({ ...args, mask_scope }).success);
+});
+
 test("Codex stdio initialize, tools/list, error handling", async () => {
   const c = new Client();
   try {

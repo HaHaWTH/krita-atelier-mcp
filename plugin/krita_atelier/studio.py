@@ -13,7 +13,7 @@ from krita import InfoObject, Krita, Selection
 from PyQt5.QtCore import QBuffer, QByteArray, QIODevice, Qt, QUuid
 from PyQt5.QtGui import QColor, QImage
 
-from . import desk, edits
+from . import desk, edits, mask_bounds
 from .brush import Batch, Brushes, brush_state, color
 from .geometry import Fault, integer, name, number, require
 from .ledger import Ledger
@@ -115,6 +115,10 @@ def palette(doc):
     return data
 
 
+def composite_properties(n):
+    return n.visible(), n.opacity(), n.blendingMode(), n.inheritAlpha()
+
+
 def set_properties(n, opts):
     if "collapsed" in opts:
         n.setCollapsed(bool(opts["collapsed"]))
@@ -179,10 +183,32 @@ def preview_image(doc, opts):
     return img, [x, y, w, h]
 
 
+def _preview_pixels(img):
+    """Krita's incremental compositor and full merges disagree on hidden RGB.
+
+    Canonicalize only the disposable PNG, leaving even alpha=1 colors intact.
+    RGBA8888 fixes channel order independently of host endianness.
+    """
+    if not img.hasAlphaChannel():
+        return img
+    out = img.convertToFormat(QImage.Format_RGBA8888)
+    bits = out.bits()
+    bits.setsize(out.byteCount())
+    pixels = memoryview(bits)
+    for start in range(0, len(pixels), 1 << 20):
+        part = pixels[start:start + (1 << 20)]
+        alpha = bytes(part)[3::4]
+        if 0 in alpha:
+            for run in re.finditer(b"\x00+", alpha):
+                a, b = run.span()
+                part[4 * a:4 * b] = bytes(4 * (b - a))
+    return out
+
+
 def encode_png(img):
     buf = QBuffer()
     buf.open(QIODevice.WriteOnly)
-    require(img.save(buf, "PNG"), "Could not encode PNG")
+    require(_preview_pixels(img).save(buf, "PNG"), "Could not encode PNG")
     require(buf.size() <= 14 * 1024 * 1024, "Image too large, reduce max_side")
     return dict(pixels=[img.width(), img.height()], image=base64.b64encode(buf.data()).decode("ascii"))
 
@@ -376,11 +402,13 @@ class Studio:
                 "layers": [layer_info(c, True) for c in doc.topLevelNodes()],
             }
         ref = opts.get("layer")
+        refresh = False
         if action == "ensure":
             require(isinstance(ref, str) and 0 < len(ref) <= 1024, "Provide group/path/name")
             segments = [name(part) for part in ref.split("/")]
             require(len(segments) <= 16, "Maximum group depth 16")
             n = doc.rootNode()
+            created = False
             for i, segment in enumerate(segments):
                 group = i < len(segments) - 1 or opts.get("group", False)
                 matches = [c for c in n.childNodes() if c.name() == segment]
@@ -400,16 +428,21 @@ class Studio:
                     )
                     require(n.addChildNode(new, None), "Could not create layer", "LAYER")
                     n = new
+                    created = True
+            before = composite_properties(n)
             set_properties(n, opts)
+            refresh = not created and before != composite_properties(n)
             doc.setActiveNode(n)
         else:
             n = layer(doc, ref)
             if action == "activate":
                 doc.setActiveNode(n)
             elif action == "set":
+                before = composite_properties(n)
                 if "name" in opts:
                     n.setName(name(opts["name"]))
                 set_properties(n, opts)
+                refresh = before != composite_properties(n)
             elif action in ("duplicate", "trial"):
                 copyable(n)
                 trial = n.duplicate()
@@ -418,6 +451,8 @@ class Studio:
                 )
                 require(n.parentNode().addChildNode(trial, n), "Unable to attach duplicate")
                 doc.waitForDone()
+                mask_bounds.copy_tracking(doc, n, trial)
+                refresh = True
                 if action == "trial":
                     self.trials[(self.record(doc)["doc"], uid(trial))] = uid(n)
                     n.setVisible(False)
@@ -429,8 +464,12 @@ class Studio:
                 raise Fault("INVALID", "Unknown layer action")
         if action != "activate":
             doc.setModified(True)
-        doc.refreshProjection()
+        # edit_layer synchronizes its own structural edits. Activation, metadata and
+        # adding an empty paint layer only need the queued native jobs to finish.
         doc.waitForDone()
+        if refresh:
+            doc.refreshProjection()
+            doc.waitForDone()
         return {"layer": layer_info(n)}
 
     def history(self, doc, opts):
@@ -444,6 +483,7 @@ class Studio:
             require(self.enabled(key), "No " + action + " step available", "NO_STEP")
             self.app.action(key).trigger()
             doc.waitForDone()
+            mask_bounds.sync_document(doc)
             doc.refreshProjection()
             return {"action": action, "steps": 1}
         require(action in ("keep", "revert"), "Choose undo, redo, keep or revert")
@@ -507,6 +547,8 @@ class Studio:
             "EXISTS",
         )
         dst.parent.mkdir(parents=True, exist_ok=True)
+        doc.waitForDone()
+        mask_bounds.sync_document(doc)
         doc.refreshProjection()
         doc.waitForDone()
         was = doc.batchmode()
@@ -594,7 +636,6 @@ class Studio:
             if action == "sample":
                 x = integer(opts.get("x"), 0, doc.width() - 1)
                 y = integer(opts.get("y"), 0, doc.height() - 1)
-                doc.refreshProjection()
                 doc.waitForDone()
                 pixel = doc.projection(x, y, 1, 1).pixelColor(0, 0)
                 return {"color": pixel.name(), "alpha": pixel.alphaF()}

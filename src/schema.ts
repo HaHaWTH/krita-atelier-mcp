@@ -336,6 +336,9 @@ export const schemas = {
     layer: ref.optional(),
     filter: z.enum(["gaussian", "hsl", "invert", "desaturate"]).optional(),
     mask: ref.optional(),
+    mask_scope: z.enum(["auto", "canvas"]).optional().describe(
+      "For new Gaussian masks without an explicit selection. Auto bounds a static paint layer's first mask to its ink and grows it on Atelier edits. Canvas keeps a fixed full selection.",
+    ),
     name: text.optional(),
     radius: z.number().min(0.1).max(200).optional(),
     hue: z.number().min(-180).max(180).optional(),

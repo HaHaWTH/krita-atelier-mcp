@@ -12,6 +12,7 @@ Paint a layered illustration in a running copy of Krita. An MCP client can lay d
 
 - **Paint with installed presets.** Send pressure curves, filled silhouettes, tapered strokes, and named swatches. Inspect a region, isolate a layer, or mirror a preview.
 - **Work in layers.** Make a trial copy, clip shadows, add a transparency mask, and adjust a transform or filter after reopening the KRA.
+- **Keep large paintings responsive.** Ordinary strokes use incremental updates. [Automatic Gaussian masks](docs/tools.md#gaussian-masks-on-large-paintings) grow with the painted area and remember their coverage across KRA sessions.
 - **Plan a pose.** Compare an aligned reference, place joints and hand contacts, check perspective, and draw construction marks on a separate layer.
 - **Review the process.** Record selected batches, undo a batch, and export a self-contained HTML viewer with an optional reference.
 

@@ -5,6 +5,7 @@ from xml.etree import ElementTree as ET
 
 from krita import InfoObject, Selection
 
+from . import mask_bounds
 from .brush import color
 from .geometry import integer, name, number, require
 
@@ -28,10 +29,12 @@ def selection(doc, use=False):
     return sel
 
 
-def finish(doc, n):
+def finish(doc, n, refresh=True):
     doc.waitForDone()
-    doc.refreshProjection()
-    doc.waitForDone()
+    if refresh:
+        doc.refreshProjection()
+        # Transform masks can schedule a delayed update while processing the refresh.
+        doc.waitForDone()
     doc.setModified(True)
     return n
 
@@ -470,7 +473,18 @@ def effects(doc, app, a, lookup):
         return None, dict(filters=available, gradient=True)
     node = lookup(doc, a["layer"]) if a.get("layer") and a["layer"] != "/" else doc.rootNode()
     unlocked(node)
-    sel = selection(doc, a.get("selection", False))
+    can_auto = (
+        a["action"] == "filter"
+        and a.get("filter") == "gaussian"
+        and not (a.get("selection") or a.get("mask"))
+    )
+    scope = a.get("mask_scope", "auto")
+    require(
+        scope in ("auto", "canvas") and ("mask_scope" not in a or can_auto),
+        "mask_scope is for new Gaussian masks without a selection",
+    )
+    info = {}
+    refresh = True
     if a["action"] == "gradient":
         cfg = gradient_config(a)
         if node.type() == "filllayer":
@@ -485,7 +499,9 @@ def effects(doc, app, a, lookup):
                 key(node) == key(doc.rootNode()) or node.type() == "grouplayer",
                 "Gradient destination is a group or /",
             )
-            obj = doc.createFillLayer(name(a.get("name", "Gradient")), "gradient", cfg, sel)
+            obj = doc.createFillLayer(
+                name(a.get("name", "Gradient")), "gradient", cfg, selection(doc, a.get("selection", False))
+            )
             attach(doc, node, obj)
         if "clip" in a:
             obj.setInheritAlpha(a["clip"])
@@ -525,7 +541,21 @@ def effects(doc, app, a, lookup):
             )
             unlocked(obj)
             obj.setFilter(f)
+            info["expanded_masks"] = mask_bounds.sync(doc, node, obj)
         else:
+            sel, rect = (
+                mask_bounds.automatic_selection(doc, node, r)
+                if can_auto and scope == "auto"
+                else (None, None)
+            )
+            if sel is None:
+                sel = selection(doc, a.get("selection", False))
             obj = doc.createFilterMask(name(a.get("name", "Atelier · " + kind)), f, sel)
             attach(doc, node, obj)
-    return finish(doc, obj), {}
+            if rect is not None:
+                mask_bounds.remember(doc, node, obj, rect)
+                info.update(mask_scope="auto", mask_region=list(rect.getRect()))
+                refresh = False
+            else:
+                info["mask_scope"] = "selection" if a.get("selection") else "canvas"
+    return finish(doc, obj, refresh), info

@@ -19,6 +19,7 @@ from PyQt5.QtGui import QIcon
 from PyQt5.QtNetwork import QLocalServer
 from PyQt5.QtWidgets import QApplication
 
+from . import mask_bounds
 from .brush import Batch
 from .geometry import Fault, integer, require
 from .studio import Studio, png_preview, uid, writable
@@ -353,16 +354,22 @@ class Atelier(Extension):
                         if same_view:
                             batch.pen.restore()
                     batch.doc.waitForDone()
+                    # Native paint jobs already post their dirty regions. Raw mask writes
+                    # and re-enabling suspended filters need an explicit composite.
+                    expanded = mask_bounds.sync(batch.doc, batch.node) if batch.done else 0
+                    full = bool(expanded or batch.suspended or error or not same_view)
+                    if full:
+                        batch.doc.refreshProjection()
+                        batch.doc.waitForDone()
+                    message.update(
+                        expanded_masks=expanded,
+                        projection_update="full" if full else "incremental",
+                    )
                     message["reversible"] = self.studio.ledger.finish(
                         rec["doc"], key, uid(batch.node), batch
                     )
-                if same_view:
-                    # A wait alone may finish before the canvas projection has consumed
-                    # the final brush updates. Always synchronize the returned composite.
-                    doc.refreshProjection()
-                    doc.waitForDone()
-                    if not error and opts.get("preview") is not None:
-                        message.update(png_preview(doc, opts["preview"]))
+                if same_view and not error and opts.get("preview") is not None:
+                    message.update(png_preview(doc, opts["preview"]))
             message["elapsed_ms"] = round((time.monotonic() - j["start"]) * 1000)
             if changes(tool, opts):
                 self.log_operation(j, message)

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from PyQt5.QtCore import QRect
 
+from . import mask_bounds
 from .geometry import require
 
 
@@ -146,6 +147,7 @@ class Ledger:
                     "HISTORY",
                 )
                 done += 1
+            mask_bounds.sync(doc, node)
             doc.refreshProjection()
             doc.waitForDone()
         except Exception:
