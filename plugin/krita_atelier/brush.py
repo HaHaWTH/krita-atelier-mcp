@@ -7,6 +7,7 @@ from PyQt5.QtCore import QPoint
 from PyQt5.QtGui import QColor
 
 from .geometry import number, require, shape
+from .soft import SoftEllipse
 
 STYLES = {"brush", "size", "opacity", "color", "flow", "erase", "rotation"}
 HEX = re.compile(r"#[0-9a-fA-F]{6}\Z")
@@ -98,6 +99,8 @@ class Batch:
         self.skipped = []
         self.jobs, self.specs = [], []
         self.segments = 0
+        self.soft_pixels = 0
+        self.raw_dirty = False
         self.suspended = []
         self.fast = bool(options.get("fast", False)) and not options.get("delay_ms")
         strokes = options.get("strokes")
@@ -119,14 +122,26 @@ class Batch:
             require(
                 not set(item).difference(
                     STYLES,
-                    {"path", "ellipse", "line", "pressure", "spacing", "width", "rect", "dot", "fill"},
+                    {"path", "ellipse", "soft_ellipse", "line", "pressure", "spacing", "width", "rect", "dot", "fill"},
                 ),
                 f"Unexpected key on stroke {i}",
             )
             style = self.pen.style({**base, **item})
             fill = item.get("fill", tool == "fill")
             require(isinstance(fill, bool), "fill expects a boolean")
-            kind, data = shape(item, style["size"], fill)
+            if "soft_ellipse" in item:
+                kind, fill = "soft_ellipse", True
+                data = SoftEllipse(doc, node, item, style, lambda v: color(v, palette))
+                if not data.area:
+                    if policy == "skip":
+                        self.skipped.append(i)
+                        continue
+                    require(False, f"Stroke {i} misses the entire canvas")
+                self.soft_pixels += data.area
+                require(self.soft_pixels <= 96000000, "Split large soft ellipses across batches", "LARGE")
+                item = {**item, "soft_ellipse": data.spec}
+            else:
+                kind, data = shape(item, style["size"], fill)
             if kind in ("line", "pressure"):
                 segments = [data] if kind == "line" else data
                 xs = [s[j] for s in segments for j in (0, 2)]
@@ -170,6 +185,12 @@ class Batch:
 
     def step(self):
         style, kind, data = self.jobs[self.done]
+        if kind == "soft_ellipse":
+            require(self.node.paintAbility() == "PAINT", "Layer cannot be painted", "UNPAINTABLE")
+            self.raw_dirty = True
+            data.paint(self.doc, self.node)
+            self.done += 1
+            return
         self.pen.apply(style)
         ready = self.node.paintAbility()
         require(ready == "PAINT", str(ready), "UNPAINTABLE")

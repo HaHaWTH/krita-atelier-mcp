@@ -2,7 +2,7 @@
 
 ## Manual installation
 
-Use a writable checkout, a recent Windows build of Krita with the Python plugin manager, and Node.js 24 or newer. Start Krita once to initialize the profile, then close all Krita instances. PowerShell commands below run from the checkout.
+Use a writable checkout, a Windows build of Krita with the Python plugin manager and PyQt5, and Node.js with npm. The [package manifest](../package.json) lists the minimum Node.js version under `engines.node`. Start Krita once to initialize the profile, then close all Krita instances. PowerShell commands below run from the checkout.
 
 ```powershell
 node src/install.ts install --dry-run
@@ -13,6 +13,10 @@ npm.cmd run setup
 Open Krita and run `npm.cmd run doctor`. The last checks use the running plugin. The doctor reports the installed version, document policy, recording mode, and connection status.
 
 `setup.cmd` combines the three steps and prints a Codex configuration. `.\setup.cmd --dry-run` prints the plan without installing dependencies or writing the plugin.
+
+## Verify the connection
+
+Compare `studio_state.atelier` with `version` in the [package manifest](../package.json). The client's [tool list](tools.md#tool-index) should include `transaction`, `soft_ellipse` inside the `paint` and `fill` stroke schemas, and `analyze` among the `reference` actions.
 
 ## Settings
 
@@ -36,6 +40,8 @@ For a custom profile, locate its resource directory through Krita's resource man
 
 With Krita closed, update the files in the same checkout and run `.\setup.cmd` again. The installer records checksums for the plugin files it owns, preserves the previous enable flag, and backs up nonempty configuration files before changes. It rejects files with unexpected local edits and plugins owned by a different checkout.
 
+Restart Krita to load the updated Python plugin. Reconnect the MCP server in your client to reload its tool descriptions and input schemas. If you installed the optional skill separately, update that copy from the matching skill ZIP. [Verify both ends of the connection](#verify-the-connection).
+
 To switch profiles or move the checkout, remove the plugin from the old location first.
 
 ```powershell
@@ -52,6 +58,8 @@ Removal restores the original plugin setting when the installed flag is unchange
 | Krita executable missing | Run `.\setup.cmd --krita "<portable Krita folder>" --dry-run`. |
 | Python plugin missing | Open **Settings → Configure Krita → Python Plugin Manager**. Look for **Krita Atelier MCP**, check its import message and restart Krita after enabling. |
 | Bridge offline | Check `npm.cmd run doctor` in the checkout that installed the plugin. Start Krita with the matching profile. An import failure may produce `.local/run/startup-error.log`. |
+| The plugin version matches but the client omits `transaction` | Compare the client's server path with `node src/config.ts` or `node src/config.ts codex`. Reconnect the server or restart the client to reload the tool list. |
+| The client lists `transaction` but Krita reports an older version | Close Krita, rerun `.\setup.cmd` from the intended checkout, restart Krita and run `npm.cmd run doctor`. |
 | No current document | Create a new canvas with `canvas` or select a managed document. For manually opened work use the existing-document option. |
 | No preset found | Search `brushes` by a short substring. The included example needs the default `b) Basic-1` preset. |
 | Long batch timed out | Read the operation receipt and the active preview before retrying. The generated Codex configuration sets a 135-second tool timeout. |

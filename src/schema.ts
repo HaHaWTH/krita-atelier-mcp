@@ -41,7 +41,18 @@ const geometry = z
   .min(3)
   .max(32768)
   .describe("Absolute M x y, L, Q, C and Z. Extra pairs become L.");
+const softEllipse = z.strictObject({
+  center: point, radii: z.array(z.number().min(0.1).max(16384)).length(2),
+  rotation: z.number().min(-360).max(360).optional().describe("Clockwise degrees. Defaults to stroke rotation."),
+  center_color: style.color, edge_color: style.color,
+  center_opacity: unit.optional(), edge_opacity: unit.optional().describe("Default 0, transparent rim."),
+  falloff: z.enum(["smoothstep", "linear", "gaussian"]).optional(),
+  feather: unit.optional().describe("Outer fraction occupied by the ramp, default 1. Zero makes a solid center color."),
+  stops: z.array(z.strictObject({ at: unit, color: style.color.unwrap(), opacity: unit.optional() }))
+    .min(2).max(32).optional().describe("Increasing radial stops instead of center and edge values."),
+});
 const stroke = z.strictObject({
+  soft_ellipse: softEllipse.optional().describe("Rotated radial color dab with independent radii on static RGBA/U8."),
   path: geometry.optional(),
   width: z
     .array(z.number().min(0).max(4))
@@ -202,7 +213,41 @@ const guideFields = {
 const pair = z.array(point).length(2);
 const stamp = z.strictObject({ at: unit, color: swatch, opacity: unit.optional() });
 const viewOpts = z.strictObject(preview).optional();
+const transaction = z.strictObject({
+  ...target,
+  steps: z.array(z.union([
+    z.strictObject({
+      tool: z.literal("layers"), action: z.enum(["ensure", "set"]), layer: ref,
+      group: z.boolean().optional(), name: text.optional(), visible: z.boolean().optional(),
+      opacity: unit.optional(), inherit_alpha: z.boolean().optional(), alpha_lock: z.boolean().optional(),
+      collapsed: z.boolean().optional(), blend: z.enum(["normal", "multiply", "screen", "overlay",
+        "addition", "darken", "lighten", "color_dodge", "color_burn", "soft_light_svg", "hard_light", "erase"]).optional(),
+    }),
+    z.strictObject({ tool: z.enum(["paint", "fill"]), layer: ref, ...style,
+      strokes: batch.shape.strokes, fast: batch.shape.fast }),
+    z.strictObject({
+      tool: z.literal("effects"), action: z.literal("filter"), layer: ref,
+      filter: z.enum(["gaussian", "hsl", "invert", "desaturate"]),
+      name: text.optional(), mask: ref.optional(), selection: z.boolean().optional(),
+      mask_scope: z.enum(["auto", "canvas"]).optional(),
+      radius: z.number().min(0.1).max(200).optional(), hue: z.number().min(-180).max(180).optional(),
+      saturation: z.number().min(-100).max(100).optional(), lightness: z.number().min(-100).max(100).optional(),
+    }),
+  ])).min(1).max(64).describe("One undo group, up to 512 total strokes. Use paths to address newly ensured layers."),
+  preview: z.strictObject(preview).optional(), record_frame: z.boolean().optional(),
+});
+const analysisFields = {
+  samples: z.array(z.array(z.int().nonnegative()).length(2)).min(1).max(128).optional()
+    .describe("Native canvas pixel locations. Named points are also accepted."),
+  sample_radius: z.int().min(0).max(32).optional().describe("Box-mean radius in source pixels, default 0."),
+  visual: z.enum(["none", "heatmap", "edges", "both"]).optional()
+    .describe("analyze with a file: difference maps. Default both. Omit file for canvas stats only."),
+  edge_threshold: z.number().min(1).max(255).optional().describe("Gradient magnitude in luma levels, default 24."),
+  edge_tolerance: z.int().min(0).max(4).optional().describe("Contour matching radius in analysis pixels, default 1."),
+  heat_max: z.number().min(0.1).max(200).optional().describe("Heatmap saturation in CIE76 units, default 30."),
+};
 export const schemas = {
+  transaction,
   studio_state: z.strictObject({
     action: z.enum(["get", "launch", "pause", "resume", "stop", "receipt"]).optional(),
     lookup: key.optional(),
@@ -373,7 +418,8 @@ export const schemas = {
   }),
   reference: z.strictObject({
     doc: id,
-    action: z.enum(["list", "pair", "overlay", "measure"]).optional(),
+    action: z.enum(["list", "pair", "overlay", "measure", "analyze"]).optional(),
+    ...analysisFields,
     file: file
       .optional()
       .describe("Local PNG, JPEG or WebP relative to the references/ directory in artwork root."),
@@ -392,6 +438,7 @@ export const schemas = {
 };
 
 export const descriptions: Record<keyof typeof schemas, string> = {
+  transaction: "Use for edits that should be undone together, such as creating, painting and filtering one layer. undo_batch reverts the whole transaction. Submit independent details separately. Up to 64 ordered layers.ensure/set, paint/fill or effects.filter steps on one document. One revision and optional preview. Rolls back failed edits. Static RGBA/U8 paint only.",
   studio_state:
     "Read active doc token, layer, brush, palette, revision and progress. Explicit launch starts Krita. Pause/resume/stop affect painting at stroke boundaries. receipt uses lookup=op_id.",
   canvas:
@@ -403,14 +450,14 @@ export const descriptions: Record<keyof typeof schemas, string> = {
   palette:
     "Get or set named #RRGGBB swatches embedded in the KRA, or sample a composite pixel at x,y. Use @name in strokes.",
   paint:
-    "Ordered native brush batch. Use path + pressure for sampled brush curves, width for filled tapers. Also pressure lines, dots, rects and ellipses. Add preview:{} and fast:true for large batches.",
-  fill: "Fill paths, rectangles, ellipses and dots through Krita. Rectangle and ellipse use [x,y,width,height]. Uses active selection. Same batch format as paint.",
+    "Use a separate call for a single stroke you may redo, such as an eyelid, lip corner or finger contour. Preview small batches of related marks before continuing. Use path + pressure for native brush curves, width for filled tapers, soft_ellipse for radial color, or lines, dots, rects and ellipses. Use fast:true for dense batches.",
+  fill: "Fill paths, rectangles, ellipses and dots within the active selection. Use [x,y,width,height] for rectangles and ellipses. Same batch format as paint. Split shapes into separate calls when they may need independent undo.",
   selection:
     "Read current selection, create rect from region with optional feather radius, clear, invert, grow, shrink or feather the selection.",
   preview:
     "Render a whole document or region directly to PNG, optionally isolating a layer by ID/path. Does not change the view or zoom.",
   history:
-    "undo/redo one native step. batches lists session history. undo_batch/redo_batch restore a complete paint/fill in one call and reject conflicting edits. keep/revert switches a trial.",
+    "batches lists session history. undo_batch/redo_batch restore one entire reversible paint, fill or transaction call, including all its strokes. Use the transaction op_id as batch and omit layer. Conflicts are rejected. Native undo/redo use Krita's separate history. keep/revert switches a trial.",
   transform:
     "Editable native affine or warp mask on layer/group. Use patch for a strict rectangular edit on a new static paint-layer trial (no masks): supply region and pins. Revert with history. Pass mask to replace mask parameters; inspect reads mask.",
   effects:
@@ -418,7 +465,7 @@ export const descriptions: Record<keyof typeof schemas, string> = {
   guides:
     "Measure landmarks, sketch age-adjustable figures, hand joints/grip, head rulers and vanishing lines. Preview or sheet (age comparison) is transient. presets lists design ratios; draw writes only to a fresh layer. Ratios use projected coordinates.",
   reference:
-    "Read-only local reference desk. List, measure, compare side by side or overlay aligned pairs. Canvas uses points/rulers, reference uses landmarks. No source image enters the document.",
+    "Read-only local comparisons. List, measure, pair or overlay. Use analyze for native samples, luma, saturation, noise, CIE76 heatmap and contours. Default alignment fits the full canvas. Pass reference_region for local fitting or anchors with target.",
   checkpoint:
     "Save layered KRA. Omit file for a new timestamped checkpoint. update=true only allows updating the same open KRA.",
   export: "Write a new composite PNG under the artwork root. Does not change the KRA filename.",

@@ -70,9 +70,14 @@ class Ledger:
             return False
         if profile(batch.doc, n) != batch.origin:
             return False
+        entry = self.delta(key, node_id, batch.done, batch.origin, prior, n)
+        return self.push(doc_id, entry) if entry else False
+
+    @staticmethod
+    def delta(key, node_id, count, origin, prior, n):
         area = prior.bounds().united(n.bounds())
         if area.width() * area.height() > 90000000:
-            return False
+            return None
         tiles = []
         cost = 0
         for y in range(area.y(), area.y() + area.height(), 256):
@@ -87,13 +92,15 @@ class Ledger:
                 tiles.append((box, old, new))
                 cost += len(old) + len(new)
                 if cost > 128 * 1024 * 1024:
-                    return False
-        if not tiles:
-            return False
-        entry = Entry(key, node_id, batch.done, batch.origin, tiles, cost)
+                    return None
+        return Entry(key, node_id, count, origin, tiles, cost) if tiles else False
+
+    def push(self, doc_id, entry):
+        undo, redo = self.stacks[doc_id]
+        self.clear(redo)
         undo.append(entry)
         self.order.append(entry)
-        self.bytes += cost
+        self.bytes += entry.cost
         while self.bytes > 192 * 1024 * 1024 or len(self.order) > 64:
             victim = self.order.pop(0)
             for stacks in self.stacks.values():
@@ -110,7 +117,9 @@ class Ledger:
 
     def inspect(self, key):
         def info(stack):
-            return [dict(batch=v.key, layer=v.layer, completed=v.count) for v in reversed(stack)]
+            return [dict(batch=v.key, layer=v.layer, completed=v.count,
+                         **({"transaction": True, "layers": v.layers} if v.layer is None else {}))
+                    for v in reversed(stack)]
 
         undo, redo = self.stacks[key]
         return dict(undo=info(undo), redo=info(redo), bytes=self.bytes)
@@ -121,6 +130,12 @@ class Ledger:
         require(source, "No batch in that direction", "NO_STEP")
         entry = source[-1]
         require(opts.get("batch", entry.key) == entry.key, "Expected another batch", "STALE")
+        if entry.layer is None:
+            require("layer" not in opts, "Use batch to target a whole transaction", "STALE")
+            entry.restore(doc, back)
+            dest.append(source.pop())
+            return dict(batch=entry.key, layers=entry.layers, completed=entry.count,
+                        action=opts["action"], transaction=True)
         node = lookup(doc, entry.layer)
         if opts.get("layer"):
             require(lookup(doc, opts["layer"]) == node, "Expected another layer", "STALE")

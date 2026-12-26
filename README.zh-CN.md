@@ -74,7 +74,7 @@ npm.cmd run verify:study
 
 ## 防止特工发疯
 
-默认情况下，文档类工具只能看见通过 Atelier 打开或新建的画布，防止你的特工手感比较好顺手把你画了一周的稿子[回炉重造](https://zh.wikipedia.org/wiki/%E6%AD%BB%E4%BA%A1)。如果你头铁非要让它碰已有的 Krita 文档，安装时自己加上 `--allow-existing`。客户端只能拿到它主动请求的[元](https://www.meta.com/)数据和图片，对外暴露 16 个工具
+默认情况下，文档类工具只能看见通过 Atelier 打开或新建的画布，防止你的特工手感比较好顺手把你画了一周的稿子[回炉重造](https://zh.wikipedia.org/wiki/%E6%AD%BB%E4%BA%A1)。如果你头铁非要让它碰已有的 Krita 文档，安装时自己加上 `--allow-existing`。客户端只能拿到它主动请求的[元](https://www.meta.com/)数据和图片，对外暴露 17 个工具
 
 觉得特工开始画[抽象](https://baike.baidu.com/item/%E7%8B%97%E5%B1%81%E4%B8%8D%E9%80%9A/4316067)东西的时候，去菜单栏 **Tools → Scripts** 底下点 **Atelier** 相关操作就能随时暂停、继续、急停或者撤回整批笔触。注意急停可能会把已经落下去的笔留在画布上，别指望它替你[时光倒流](https://zh.wikipedia.org/zh-cn/%E5%90%89%E8%89%AF%E5%90%89%E5%BD%B1)
 

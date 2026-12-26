@@ -77,17 +77,20 @@ export function exportReplay({ session, file, title, compare }: Options, base = 
     .slice(0, end)
     .filter((r) => r.frame && r.args?.doc === doc && r.result?.ok)
     .map((r) => {
+      const transaction = r.tool === "transaction";
+      const label = transaction ? "Transaction" : r.args.layer;
+      const count = transaction ? r.result.strokes : r.result.completed;
       if (
         !/^[a-f0-9]{32}\.png$/.test(r.frame) ||
-        typeof r.args.layer !== "string" ||
-        !Number.isSafeInteger(r.result.completed) ||
-        r.result.completed <= 0
+        typeof label !== "string" ||
+        !Number.isSafeInteger(count) ||
+        count < (transaction ? 0 : 1)
       )
         throw Error("Invalid frame record.");
-      strokes += r.result.completed;
-      return { label: r.args.layer, strokes, data: image(member(dir, path.join(session, r.frame))) };
+      strokes += count;
+      return { label, strokes, data: image(member(dir, path.join(session, r.frame))) };
     });
-  if (!frames.length) throw Error("Record at least one paint or fill batch before checkpointing.");
+  if (!frames.length) throw Error("Record a paint, fill or transaction frame before checkpointing.");
   const name = path.posix.parse(checkpoint);
   const reference = compare
     ? image(member(member(output, "references"), relativeFile(compare, ".png")))

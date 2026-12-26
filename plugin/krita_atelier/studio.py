@@ -149,8 +149,10 @@ def rect_for(doc, opts):
     return x, y, rw, rh
 
 
-def preview_image(doc, opts):
+def preview_image(doc, opts, native=False):
     x, y, w, h = rect_for(doc, opts)
+    if native:
+        require(w * h <= 24000000, "Select an analysis region up to 24 MP", "LARGE")
     limit = integer(opts.get("max_side", 1280), 32, 4096)
     scale = number(opts.get("scale", 1), 0.01, 16)
     factor = min(scale, limit / max(w, h))
@@ -173,7 +175,7 @@ def preview_image(doc, opts):
         require(w * h <= 24000000, "Choose a smaller preview region")
         img = doc.projection(x, y, w, h)
     require(not img.isNull(), "Krita returned an empty preview", "PREVIEW")
-    if (width, height) != (img.width(), img.height()):
+    if not native and (width, height) != (img.width(), img.height()):
         img = img.scaled(
             width,
             height,
@@ -394,7 +396,7 @@ class Studio:
         info["layers"] = [layer_info(n, True) for n in doc.topLevelNodes()]
         return info
 
-    def layers(self, doc, opts):
+    def layers(self, doc, opts, transaction=None):
         action = opts.get("action", "list")
         if action == "list":
             return {
@@ -426,9 +428,13 @@ class Studio:
                         if group
                         else doc.createNode(segment, "paintlayer")
                     )
+                    if transaction:
+                        transaction.adding(n, new)
                     require(n.addChildNode(new, None), "Could not create layer", "LAYER")
                     n = new
                     created = True
+            if transaction:
+                transaction.changing(n, opts)
             before = composite_properties(n)
             set_properties(n, opts)
             refresh = not created and before != composite_properties(n)
@@ -438,6 +444,8 @@ class Studio:
             if action == "activate":
                 doc.setActiveNode(n)
             elif action == "set":
+                if transaction:
+                    transaction.changing(n, opts)
                 before = composite_properties(n)
                 if "name" in opts:
                     n.setName(name(opts["name"]))
@@ -466,6 +474,9 @@ class Studio:
             doc.setModified(True)
         # edit_layer synchronizes its own structural edits. Activation, metadata and
         # adding an empty paint layer only need the queued native jobs to finish.
+        if transaction:
+            transaction.refresh |= refresh
+            return {"layer": layer_info(n)}
         doc.waitForDone()
         if refresh:
             doc.refreshProjection()

@@ -123,6 +123,10 @@ def compose(doc, base, kind, a, render, encode):
             if p.suffix.lower() in FORMATS and p.is_file() and p.resolve().is_relative_to(root)
         )
         return dict(root=str(root), files=files[:256], count=len(files))
+    if kind == "reference" and action == "analyze":
+        from .analysis import analyze
+        ref = read_ref(refroot(base), a["file"]) if "file" in a else None
+        return analyze(doc, a, ref, render, encode, fit, placement)
     scene = Scaffold(a, doc.width(), doc.height())
     meta = scene.result
     ref = None

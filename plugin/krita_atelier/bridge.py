@@ -30,6 +30,8 @@ def encode(obj):
 
 
 def changes(tool, a):
+    if tool == "transaction":
+        return True
     if tool == "reference" or (tool == "guides" and a.get("action") != "draw"):
         return False
     if tool in ("brushes", "palette", "selection", "layers") and not a.get("action"):
@@ -145,7 +147,7 @@ class Atelier(Extension):
                 if body["ok"]:
                     message = (
                         "Undid" if body.get("action") == "undo_batch" else "Redid"
-                    ) + f" {body.get('completed', 0)} strokes"
+                    ) + f" {body.get('completed', 0)} " + ("transaction steps" if body.get("transaction") else "strokes")
                 else:
                     message = body.get("message", "No batch available")
                 view.showFloatingMessage("Atelier · " + message, QIcon(), 2600, 1)
@@ -255,6 +257,12 @@ class Atelier(Extension):
                 require(isinstance(opts["preview"], dict), "preview must be a region/options object")
             if tool in ("paint", "fill"):
                 integer(opts.get("delay_ms", 0), 0, 100)
+            if tool == "transaction":
+                from .transaction import execute
+                result, steps = execute(self.studio, opts, self.job["id"])
+                self.job["opts"] = {**opts, "steps": steps}
+                self.finish(result)
+                return
             result = self.studio.dispatch(tool, opts)
             if isinstance(result, Batch):
                 self.job["record"] = self.studio.record(result.doc)
@@ -267,7 +275,12 @@ class Atelier(Extension):
             else:
                 self.finish(result)
         except Exception as e:
-            self.finish({}, self.failure(e))
+            failure = self.failure(e)
+            if tool == "transaction":
+                failure.update(rolled_back=getattr(e, "rolled_back", False),
+                               failed_at=getattr(e, "stage", "validation"),
+                               applied_maybe=failure.get("code") == "ROLLBACK")
+            self.finish({}, failure)
 
     def pump(self):
         if not self.job:
@@ -357,7 +370,7 @@ class Atelier(Extension):
                     # Native paint jobs already post their dirty regions. Raw mask writes
                     # and re-enabling suspended filters need an explicit composite.
                     expanded = mask_bounds.sync(batch.doc, batch.node) if batch.done else 0
-                    full = bool(expanded or batch.suspended or error or not same_view)
+                    full = bool(batch.raw_dirty or expanded or batch.suspended or error or not same_view)
                     if full:
                         batch.doc.refreshProjection()
                         batch.doc.waitForDone()
@@ -388,7 +401,7 @@ class Atelier(Extension):
         """Only explicit frames and their checkpoint metadata persist by default."""
         tool, opts, batch = job["tool"], job["opts"], job["batch"]
         token = opts.get("doc")
-        frame = batch and batch.done and opts.get("record_frame") and message["ok"]
+        frame = (batch and batch.done or tool == "transaction") and opts.get("record_frame") and message["ok"]
         checkpoint = tool == "checkpoint" and message["ok"] and token in self.recorded
         if not self.full_journal and not frame and not checkpoint:
             return
@@ -404,8 +417,8 @@ class Atelier(Extension):
         if frame:
             pic = (
                 message
-                if opts.get("preview") == {} and "image" in message
-                else png_preview(batch.doc, {"max_side": 1280})
+                if (tool == "transaction" or opts.get("preview") == {}) and "image" in message
+                else png_preview(self.studio.app.activeDocument(), {"max_side": 1280})
             )
             # Unique even after the in-memory receipt cache evicts a caller's key.
             path = self.journal / self.session / (secrets.token_hex(16) + ".png")
@@ -413,8 +426,11 @@ class Atelier(Extension):
             with path.open("xb") as target:
                 target.write(base64.b64decode(pic["image"]))
             record["frame"] = path.name
-            args["layer"] = opts["layer"]
-            result["completed"] = batch.done
+            if batch:
+                args["layer"] = opts["layer"]
+                result["completed"] = batch.done
+            else:
+                result["strokes"] = message["strokes"]
             self.recorded.add(token)
         with (self.journal / (self.session + ".jsonl")).open("ab") as stream:
             stream.write(encode(record) + b"\n")

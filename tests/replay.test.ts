@@ -83,6 +83,19 @@ test("Replay selects one document up to a checkpoint and safely renders layer la
   assert.throws(() => exportReplay({ session, file }, base), /EEXIST/);
 });
 
+test("Transaction frames count strokes, including a zero-stroke adjustment", (t) => {
+  const { base, log } = journal(t);
+  const rows = [3, 0].map((strokes) => ({
+    tool: "transaction", args: { doc: "one" }, frame, result: { ok: true, completed: 7, strokes },
+  }));
+  const checkpoint = { tool: "checkpoint", args: { doc: "one", file }, result: { ok: true } };
+  fs.writeFileSync(log, [...rows, checkpoint].map((x) => JSON.stringify(x)).join("\n"));
+  const page = exportReplay({ session, file }, base);
+  assert.equal(page.strokes, 3);
+  assert.equal(page.frames, 2);
+  assert.match(fs.readFileSync(page.file, "utf8"), /"label":"Transaction","strokes":3/);
+});
+
 test("Optional comparison explicitly embeds one reference and rejects escapes", (t) => {
   const { base } = journal(t);
   for (const args of [

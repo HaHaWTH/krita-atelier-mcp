@@ -461,7 +461,7 @@ def gradient_config(a):
     return cfg
 
 
-def effects(doc, app, a, lookup):
+def effects(doc, app, a, lookup, transaction=None):
     known = {
         "gaussian": "gaussian blur",
         "hsl": "hsvadjustment",
@@ -540,8 +540,11 @@ def effects(doc, app, a, lookup):
                 "Choose this layer's filter mask without a new selection",
             )
             unlocked(obj)
+            if transaction:
+                transaction.changing_filter(obj)
             obj.setFilter(f)
-            info["expanded_masks"] = mask_bounds.sync(doc, node, obj)
+            if not transaction:
+                info["expanded_masks"] = mask_bounds.sync(doc, node, obj)
         else:
             sel, rect = (
                 mask_bounds.automatic_selection(doc, node, r)
@@ -551,6 +554,8 @@ def effects(doc, app, a, lookup):
             if sel is None:
                 sel = selection(doc, a.get("selection", False))
             obj = doc.createFilterMask(name(a.get("name", "Atelier · " + kind)), f, sel)
+            if transaction:
+                transaction.adding(node, obj)
             attach(doc, node, obj)
             if rect is not None:
                 mask_bounds.remember(doc, node, obj, rect)
@@ -558,4 +563,7 @@ def effects(doc, app, a, lookup):
                 refresh = False
             else:
                 info["mask_scope"] = "selection" if a.get("selection") else "canvas"
+    if transaction:
+        transaction.refresh |= refresh
+        return obj, info
     return finish(doc, obj, refresh), info

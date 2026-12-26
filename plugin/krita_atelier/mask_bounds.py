@@ -160,7 +160,7 @@ def _extend(doc, mask, old, new):
     return True
 
 
-def sync(doc, node, only=None):
+def sync(doc, node, only=None, transaction=None):
     """Expand registered masks after painting or changing a filter. Return the number written."""
     if node.type() != "paintlayer" or node.animated() or node.locked():
         return 0
@@ -186,6 +186,8 @@ def sync(doc, node, only=None):
         if new == old and gaussian:
             continue
         if new != old and _extend(doc, mask, old, new):
+            if transaction:
+                transaction.expanded(mask, old, new)
             changed += 1
             records[mid][3] = list(new.getRect())
         else:

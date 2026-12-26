@@ -10,6 +10,9 @@ Paint a layered illustration in a running copy of Krita. An MCP client can lay d
 
 ## What you can do
 
+- **Edit a whole pass.** Group layer settings, strokes and filter masks in one [transaction](docs/tools.md#transactions) with one preview and one Atelier undo.
+- **Paint soft light.** Use a rotated [soft ellipse](docs/tools.md#soft-ellipses) with a multicolor radial ramp and adjustable feather.
+- **Measure a mismatch.** [Sample aligned colors](docs/tools.md#reference-measurements), compare luma, saturation and noise, or inspect color and contour maps.
 - **Paint with installed presets.** Send pressure curves, filled silhouettes, tapered strokes, and named swatches. Inspect a region, isolate a layer, or mirror a preview.
 - **Work in layers.** Make a trial copy, clip shadows, add a transparency mask, and adjust a transform or filter after reopening the KRA.
 - **Keep large paintings responsive.** Ordinary strokes use incremental updates. [Automatic Gaussian masks](docs/tools.md#gaussian-masks-on-large-paintings) grow with the painted area and remember their coverage across KRA sessions.
@@ -63,7 +66,7 @@ npm.cmd run verify:study
 
 ## Local data and control
 
-By default, document tools see only canvases opened or created through Atelier. Enable access to existing Krita documents with `--allow-existing` during setup. The client receives the metadata and images it requests. The bridge uses a per-session named pipe and provides a fixed set of 16 tools.
+By default, document tools see only canvases opened or created through Atelier. Enable access to existing Krita documents with `--allow-existing` during setup. The client receives the metadata and images it requests. The bridge uses a per-session named pipe and provides a fixed set of 17 tools.
 
 Use the **Atelier** actions under **Tools → Scripts** to pause, resume, stop, or undo a batch. A stopped batch can leave completed strokes on the canvas.
 

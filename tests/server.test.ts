@@ -21,8 +21,15 @@ test("Codex stdio initialize, tools/list, error handling", async () => {
     assert.equal(init.serverInfo.version, version);
     const { tools } = await c.request("tools/list");
     assert.deepEqual(tools.map((t: any) => t.name).sort(), Object.keys(schemas).sort());
-    assert.equal(tools.length, 16);
+    assert.equal(tools.length, 17);
     assert.ok(tools.every((t: any) => t.inputSchema.type === "object"));
+    assert.match(init.instructions, /undo together/i);
+    assert.match(init.instructions, /independent edits separate/i);
+    const description = (name: string) => tools.find((t: any) => t.name === name).description;
+    assert.match(description("transaction"), /undo_batch.*whole transaction/i);
+    assert.match(description("paint"), /separate call.*single stroke/i);
+    assert.match(description("fill"), /independent undo/i);
+    assert.match(description("history"), /entire.*all its strokes/i);
     const invalid = await c.request("tools/call", {
       name: "paint",
       arguments: { doc: "0000000000000000", layer: "x", strokes: [{ script: "pass" }] },

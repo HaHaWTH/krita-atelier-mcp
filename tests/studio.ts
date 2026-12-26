@@ -47,7 +47,7 @@ try {
   assert.equal(state.atelier, version);
   assert(!state.busy && !state.paused);
   const { tools } = await c.request("tools/list");
-  assert.equal(tools.length, 16);
+  assert.equal(tools.length, 17);
   await fresh();
   const empty = hash(await img());
   await layerOp("ensure", layer);

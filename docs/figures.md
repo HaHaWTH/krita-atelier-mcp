@@ -32,6 +32,8 @@ Use `guides` with the active document token. The default preview is transient. A
 
 Place a reference image under the artwork directory's `references` folder. Use `reference` with `action: "pair"` to inspect both images. For `overlay`, supply two reference `anchors` and two corresponding canvas `target` points. The preview applies the resulting alignment to the reference.
 
+To check a contour, reuse the same anchor pairs with [`reference` and `action: "analyze"`](tools.md#reference-measurements), set `region` in canvas pixels and choose `visual: "edges"`. Send a finger outline you may revise independently in its own `paint` call with a cropped `preview`.
+
 Measure crown, chin, floor, temples, shoulders, and hips in the same view. Use `calibrate` for projected landmark ratios, then override individual joints where foreshortening or a bent pose changes the silhouette.
 
 For an open hand, `axis` is the middle knuckle. For a grip, `axis` is the grip center and `contact` is the handle centerline. Specify its diameter, check which side the fingers curl toward, and inspect the thumb separately. Use a crop to resolve which contour passes in front of the handle.

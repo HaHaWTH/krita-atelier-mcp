@@ -255,7 +255,9 @@ export function planSetup(cfg: Settings, remove = false) {
     for (const f of fs.readdirSync(path.join(src, moduleName)).sort()) {
       if (/^[A-Za-z_]\w*\.py$/.test(f)) manifest.set(f, fs.readFileSync(path.join(src, moduleName, f)));
     }
-    for (const required of ["__init__.py", "bridge.py", "studio.py", "version.py"])
+    for (const required of [
+      "__init__.py", "bridge.py", "studio.py", "version.py", "transaction.py", "soft.py", "analysis.py",
+    ])
       if (!manifest.has(required)) throw Error("Missing plugin module " + required);
   }
   const changes: { target: string; prior?: Buffer; next?: Buffer }[] = [];
